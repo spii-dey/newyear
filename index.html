@@ -335,13 +335,21 @@
         drop-shadow(0 0 24px rgba(255, 214, 128, 0.5));
     }
 
-    .fullscreen-btn {
+    .top-controls {
       position: fixed;
       top: max(0.95rem, env(safe-area-inset-top));
       right: max(0.95rem, env(safe-area-inset-right));
       z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .fullscreen-btn,
+    .sound-btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.42rem;
       padding: 0.42rem 0.82rem;
       border-radius: 999px;
@@ -363,6 +371,59 @@
         background-color 0.25s ease,
         box-shadow 0.25s ease,
         color 0.25s ease;
+    }
+
+    .sound-btn {
+      padding: 0.44rem;
+    }
+
+    .sound-btn.is-needs-unlock {
+      opacity: 1;
+      padding: 0.44rem 0.88rem;
+      border-color: rgba(255, 224, 148, 0.72);
+      background: rgba(246, 208, 120, 0.14);
+      color: #fff8e6;
+      animation: fsHighlightPulse 2.4s ease-in-out infinite;
+    }
+
+    .sound-btn .sound-label {
+      display: none;
+    }
+
+    .sound-btn.is-needs-unlock .sound-label {
+      display: inline;
+    }
+
+    .sound-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .sound-btn .sound-icon-off {
+      display: none;
+    }
+
+    .sound-btn.is-muted .sound-icon-on {
+      display: none;
+    }
+
+    .sound-btn.is-muted .sound-icon-off {
+      display: block;
+    }
+
+    .sound-btn:hover {
+      opacity: 1;
+      border-color: rgba(255, 226, 158, 0.68);
+      background: rgba(246, 215, 142, 0.14);
+      color: #fff9eb;
+      box-shadow: 0 0 18px rgba(246, 206, 120, 0.22);
+    }
+
+    .sound-btn:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--gold-warm);
+      outline-offset: 3px;
     }
 
     .fullscreen-btn:hover {
@@ -798,6 +859,10 @@
         display: inline;
       }
 
+      .sound-btn.is-needs-unlock {
+        padding: 0.46rem 0.82rem;
+      }
+
       .message-section {
         padding: 5.5rem 0.75rem 9.5rem;
       }
@@ -888,21 +953,43 @@
 <body>
   <canvas id="stars-canvas" aria-hidden="true"></canvas>
 
-  <button
-    type="button"
-    class="fullscreen-btn"
-    id="fullscreen-btn"
-    aria-label="Enter full screen"
-    title="Full Screen"
-  >
-    <svg class="fs-icon-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-    </svg>
-    <svg class="fs-icon-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-    </svg>
-    <span class="fs-label" id="fs-label">Full Screen</span>
-  </button>
+  <div class="top-controls">
+    <button
+      type="button"
+      class="sound-btn"
+      id="sound-btn"
+      aria-label="Mute cracker sounds"
+      title="Sound On"
+    >
+      <svg class="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H2v6h4l5 4V5z" />
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </svg>
+      <svg class="sound-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H2v6h4l5 4V5z" />
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </svg>
+      <span class="sound-label">Sound</span>
+    </button>
+
+    <button
+      type="button"
+      class="fullscreen-btn"
+      id="fullscreen-btn"
+      aria-label="Enter full screen"
+      title="Full Screen"
+    >
+      <svg class="fs-icon-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+      </svg>
+      <svg class="fs-icon-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+      </svg>
+      <span class="fs-label" id="fs-label">Full Screen</span>
+    </button>
+  </div>
 
   <div
     class="countdown-gate"
@@ -1004,6 +1091,8 @@
         window.matchMedia &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+      // Set to false when done testing to restore the countdown lock
+      const TEST_UNLOCK_NOW = false;
       // Target unlock: 12:00:01 AM on January 1, 2027 (local time)
       const UNLOCK_TIMESTAMP = new Date(2027, 0, 1, 0, 0, 1, 0).getTime();
 
@@ -1016,7 +1105,7 @@
       const cdMinsEl = document.getElementById("cd-mins");
       const cdSecsEl = document.getElementById("cd-secs");
 
-      let isCountdownActive = Date.now() < UNLOCK_TIMESTAMP;
+      let isCountdownActive = !TEST_UNLOCK_NOW && Date.now() < UNLOCK_TIMESTAMP;
       let lastDisplayedSec = -1;
       let countdownTimer = null;
 
@@ -1029,6 +1118,7 @@
       const greetingEl = document.getElementById("greeting");
       const scrollBtn = document.getElementById("scroll-btn");
       const fullscreenBtn = document.getElementById("fullscreen-btn");
+      const soundBtn = document.getElementById("sound-btn");
       const fsLabel = document.getElementById("fs-label");
       const messageSection = document.getElementById("message-section");
       const messageCard = document.getElementById("message-card");
@@ -1115,6 +1205,318 @@
       };
       const rand = (min, max) => min + Math.random() * (max - min);
       const pick = (list) => list[(Math.random() * list.length) | 0];
+
+      /* -----------------------------------------
+         Procedural Web Audio Fireworks Sound Engine
+         (Pure JS, zero external audio files)
+         ----------------------------------------- */
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      let audioCtx = null;
+      let masterGain = null;
+      let noiseBuffer = null;
+      let soundEnabled = !prefersReducedMotion;
+      let fuseSoundAcc = 0;
+      let lastBurstSoundAt = 0;
+      let lastWhooshSoundAt = 0;
+
+      function ensureAudioGraph() {
+        if (!AudioCtxClass || prefersReducedMotion) return false;
+        if (!audioCtx) {
+          audioCtx = new AudioCtxClass();
+          const compressor = audioCtx.createDynamicsCompressor();
+          compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+          compressor.knee.setValueAtTime(18, audioCtx.currentTime);
+          compressor.ratio.setValueAtTime(4.5, audioCtx.currentTime);
+          compressor.attack.setValueAtTime(0.004, audioCtx.currentTime);
+          compressor.release.setValueAtTime(0.18, audioCtx.currentTime);
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(soundEnabled ? 0.72 : 0, audioCtx.currentTime);
+          compressor.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+          audioCtx._bus = compressor;
+
+          // Build reusable 2.5s white-noise buffer
+          const len = Math.floor(audioCtx.sampleRate * 2.5);
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+        }
+        return true;
+      }
+
+      function syncSoundUi() {
+        if (!soundBtn) return;
+        const needsUnlock =
+          soundEnabled &&
+          !isCountdownActive &&
+          !prefersReducedMotion &&
+          Boolean(AudioCtxClass) &&
+          (!audioCtx || audioCtx.state !== "running");
+
+        soundBtn.classList.toggle("is-muted", !soundEnabled);
+        soundBtn.classList.toggle("is-needs-unlock", needsUnlock);
+        soundBtn.setAttribute(
+          "aria-label",
+          !soundEnabled
+            ? "Unmute cracker sounds"
+            : needsUnlock
+              ? "Enable cracker sounds"
+              : "Mute cracker sounds"
+        );
+        soundBtn.title = !soundEnabled
+          ? "Sound Off"
+          : needsUnlock
+            ? "Tap for Sound"
+            : "Sound On";
+      }
+
+      function unlockAudio() {
+        if (!ensureAudioGraph()) {
+          if (soundBtn) soundBtn.hidden = true;
+          return;
+        }
+        if (audioCtx.state === "suspended") {
+          Promise.resolve(audioCtx.resume())
+            .then(() => syncSoundUi())
+            .catch(() => {});
+        } else {
+          syncSoundUi();
+        }
+      }
+
+      function canPlaySound() {
+        return (
+          soundEnabled &&
+          !prefersReducedMotion &&
+          !isCountdownActive &&
+          heroInView &&
+          !document.hidden &&
+          Boolean(audioCtx) &&
+          audioCtx.state === "running" &&
+          Boolean(noiseBuffer)
+        );
+      }
+
+      function createPanner(x) {
+        if (!audioCtx.createStereoPanner) return audioCtx._bus;
+        const panner = audioCtx.createStereoPanner();
+        const pan = clamp(((x / Math.max(sceneW, 1)) - 0.5) * 1.4, -0.78, 0.78);
+        panner.pan.setValueAtTime(pan, audioCtx.currentTime);
+        panner.connect(audioCtx._bus);
+        return panner;
+      }
+
+      function playFuseTick(x) {
+        if (!canPlaySound()) return;
+        const now = audioCtx.currentTime;
+        const dest = createPanner(x);
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(rand(3200, 6200), now);
+        filter.Q.setValueAtTime(1.4, now);
+
+        const gain = audioCtx.createGain();
+        const dur = rand(0.014, 0.032);
+        gain.gain.setValueAtTime(rand(0.055, 0.13), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+        src.start(now, rand(0, 1.8), dur + 0.01);
+      }
+
+      function playRocketWhoosh(x, isHero = false) {
+        if (!canPlaySound()) return;
+        const nowMs = performance.now();
+        if (!isHero && nowMs - lastWhooshSoundAt < 110) return;
+        lastWhooshSoundAt = nowMs;
+
+        const now = audioCtx.currentTime;
+        const dest = createPanner(x);
+
+        // Mortar launch thump
+        const kick = audioCtx.createOscillator();
+        const kickGain = audioCtx.createGain();
+        kick.type = "sine";
+        kick.frequency.setValueAtTime(isHero ? 128 : 108, now);
+        kick.frequency.exponentialRampToValueAtTime(34, now + (isHero ? 0.28 : 0.14));
+        kickGain.gain.setValueAtTime(isHero ? 0.42 : 0.16, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, now + (isHero ? 0.3 : 0.16));
+        kick.connect(kickGain);
+        kickGain.connect(dest);
+        kick.start(now);
+        kick.stop(now + (isHero ? 0.32 : 0.18));
+
+        // Rising filtered noise whoosh
+        const dur = isHero ? 1.05 : rand(0.42, 0.62);
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(isHero ? 340 : 480, now);
+        filter.frequency.exponentialRampToValueAtTime(isHero ? 2100 : rand(1400, 1950), now + dur * 0.68);
+        filter.frequency.exponentialRampToValueAtTime(520, now + dur);
+        filter.Q.setValueAtTime(isHero ? 2.1 : 1.6, now);
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(isHero ? 0.34 : 0.13, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+        src.start(now, rand(0, 1.2), dur + 0.02);
+
+        // Classic subtle ascending rocket whistle for hero launch
+        if (isHero) {
+          const whistle = audioCtx.createOscillator();
+          const wGain = audioCtx.createGain();
+          whistle.type = "sine";
+          whistle.frequency.setValueAtTime(620, now + 0.04);
+          whistle.frequency.exponentialRampToValueAtTime(1480, now + 0.62);
+          whistle.frequency.exponentialRampToValueAtTime(760, now + 1.05);
+          wGain.gain.setValueAtTime(0.001, now + 0.04);
+          wGain.gain.linearRampToValueAtTime(0.045, now + 0.16);
+          wGain.gain.exponentialRampToValueAtTime(0.001, now + 1.06);
+          whistle.connect(wGain);
+          wGain.connect(dest);
+          whistle.start(now + 0.04);
+          whistle.stop(now + 1.08);
+        }
+      }
+
+      function playCrackleTail(x, count, baseDelay, volScale) {
+        if (!canPlaySound()) return;
+        const baseNow = audioCtx.currentTime;
+        const dest = createPanner(x);
+
+        for (let i = 0; i < count; i++) {
+          const t = baseNow + baseDelay + rand(0.02, 0.72);
+          const dur = rand(0.016, 0.036);
+          const src = audioCtx.createBufferSource();
+          src.buffer = noiseBuffer;
+
+          const hp = audioCtx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.setValueAtTime(rand(2200, 4800), t);
+
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(rand(0.06, 0.17) * volScale, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+          src.connect(hp);
+          hp.connect(gain);
+          gain.connect(dest);
+          src.start(t, rand(0, 1.9), dur + 0.01);
+        }
+      }
+
+      function playBurstSound(x, style, isGrand = false) {
+        if (!canPlaySound()) return;
+        const nowMs = performance.now();
+        const minGap = isGrand ? 0 : 45;
+        if (nowMs - lastBurstSoundAt < minGap) return;
+        lastBurstSoundAt = nowMs;
+
+        const now = audioCtx.currentTime;
+        const dest = createPanner(x);
+        const power = isGrand || style === "grandDouble" ? 1.15 : rand(0.68, 0.92);
+
+        // 1. Sub-bass chest thump (real sky-shaking boom)
+        const boom = audioCtx.createOscillator();
+        const boomGain = audioCtx.createGain();
+        boom.type = "triangle";
+        boom.frequency.setValueAtTime(isGrand ? 118 : rand(92, 114), now);
+        boom.frequency.exponentialRampToValueAtTime(isGrand ? 26 : 32, now + (isGrand ? 0.52 : 0.34));
+        boomGain.gain.setValueAtTime(0.54 * power, now);
+        boomGain.gain.exponentialRampToValueAtTime(0.001, now + (isGrand ? 0.62 : 0.38));
+        boom.connect(boomGain);
+        boomGain.connect(dest);
+        boom.start(now);
+        boom.stop(now + (isGrand ? 0.66 : 0.42));
+
+        // 2. Crisp explosive transient crack
+        const crack = audioCtx.createBufferSource();
+        crack.buffer = noiseBuffer;
+        const crackFilter = audioCtx.createBiquadFilter();
+        crackFilter.type = "bandpass";
+        crackFilter.frequency.setValueAtTime(isGrand ? 1050 : rand(950, 1650), now);
+        crackFilter.Q.setValueAtTime(0.7, now);
+        const crackGain = audioCtx.createGain();
+        crackGain.gain.setValueAtTime(0.68 * power, now);
+        crackGain.gain.exponentialRampToValueAtTime(0.001, now + (isGrand ? 0.16 : 0.11));
+        crack.connect(crackFilter);
+        crackFilter.connect(crackGain);
+        crackGain.connect(dest);
+        crack.start(now, rand(0, 1.5), 0.19);
+
+        // 3. Rolling low-pass echo tail across the night sky
+        const tailDur = isGrand ? 1.95 : rand(0.95, 1.45);
+        const tail = audioCtx.createBufferSource();
+        tail.buffer = noiseBuffer;
+        const tailFilter = audioCtx.createBiquadFilter();
+        tailFilter.type = "lowpass";
+        tailFilter.frequency.setValueAtTime(isGrand ? 760 : 620, now);
+        tailFilter.frequency.exponentialRampToValueAtTime(125, now + tailDur);
+        const tailGain = audioCtx.createGain();
+        tailGain.gain.setValueAtTime(0.001, now);
+        tailGain.gain.linearRampToValueAtTime(0.36 * power, now + 0.03);
+        tailGain.gain.exponentialRampToValueAtTime(0.001, now + tailDur);
+        tail.connect(tailFilter);
+        tailFilter.connect(tailGain);
+        tailGain.connect(dest);
+        tail.start(now, rand(0, 0.8), tailDur + 0.04);
+
+        // 4. Secondary crackle pops for crackling, willow & grand bursts
+        if (style === "crackle") {
+          playCrackleTail(x, 12, 0.24, 1.0);
+        } else if (style === "grandDouble" || isGrand) {
+          playCrackleTail(x, 16, 0.34, 1.15);
+        } else if (style === "willow") {
+          playCrackleTail(x, 7, 0.42, 0.72);
+        } else if (style === "heart" || style === "starburst") {
+          playCrackleTail(x, 9, 0.22, 0.65);
+        }
+      }
+
+      if (!AudioCtxClass || prefersReducedMotion) {
+        if (soundBtn) soundBtn.hidden = true;
+      } else {
+        if (soundBtn) {
+          soundBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            if (!audioCtx || audioCtx.state !== "running") {
+              soundEnabled = true;
+              unlockAudio();
+            } else {
+              soundEnabled = !soundEnabled;
+              if (masterGain) {
+                masterGain.gain.setTargetAtTime(soundEnabled ? 0.72 : 0, audioCtx.currentTime, 0.03);
+              }
+            }
+            syncSoundUi();
+          });
+        }
+
+        // Auto-unlock audio cleanly on the very first user gesture anywhere (incl. Full Screen button!)
+        const onFirstGesture = () => {
+          unlockAudio();
+          window.removeEventListener("pointerdown", onFirstGesture);
+          window.removeEventListener("keydown", onFirstGesture);
+        };
+        window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+        window.addEventListener("keydown", onFirstGesture, { passive: true });
+        syncSoundUi();
+      }
 
       /* -----------------------------------------
          1. Twinkling Starfield & Rare Shooting Stars
@@ -1463,6 +1865,7 @@
 
         ambientHorizonGlow = Math.max(ambientHorizonGlow, 0.98);
         groundGlowColor = [255, 196, 108];
+        playRocketWhoosh(rocketX, true);
 
         for (let i = 0; i < 20; i++) {
           spawnSmokePuff(
@@ -1528,6 +1931,7 @@
           isHero: false,
           sparkTimer: 0
         });
+        playRocketWhoosh(x, false);
       }
 
       function createExplosion(x, y, palette, isGrand = false, forcedStyle = null) {
@@ -1563,6 +1967,7 @@
           Math.round(lerp(groundGlowColor[2], rgb[2], 0.55))
         ];
         ambientHorizonGlow = Math.max(ambientHorizonGlow, style === "grandDouble" ? 0.78 : 0.38);
+        playBurstSound(x, style, isGrand || style === "grandDouble");
 
         const addParticle = (angle, speed, opts) => {
           particles.push({
@@ -1990,6 +2395,12 @@
                 rand(0.2, 0.48)
               );
             }
+          }
+
+          fuseSoundAcc += dt;
+          if (fuseSoundAcc > rand(0.045, 0.11)) {
+            fuseSoundAcc = 0;
+            playFuseTick(activeFuseX);
           }
         }
 
@@ -2799,6 +3210,7 @@
         fullscreenBtn.classList.remove("is-highlighted");
         mainContent.classList.remove("is-gated");
         resizeScene();
+        syncSoundUi();
 
         if (prefersReducedMotion) {
           unlockScroll();
