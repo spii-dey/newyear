@@ -1213,11 +1213,76 @@
       const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
       let audioCtx = null;
       let masterGain = null;
+      let ambientGain = null;
       let noiseBuffer = null;
       let soundEnabled = !prefersReducedMotion;
+      let ambientPlaying = false;
+      let ambientTimer = null;
+      let ambientChordIdx = 0;
       let fuseSoundAcc = 0;
       let lastBurstSoundAt = 0;
       let lastWhooshSoundAt = 0;
+
+      // Dreamy Dmaj9 -> Bm9 -> Gmaj9 -> Asus4/add9 late-night piano progression
+      const AMBIENT_CHORDS = [
+        {
+          pad: [146.83, 220.0, 277.18, 329.63],
+          melody: [
+            { f: 369.99, t: 0.45, v: 0.085 },
+            { f: 440.0, t: 1.9, v: 0.072 },
+            { f: 659.25, t: 3.35, v: 0.068 },
+            { f: 587.33, t: 5.0, v: 0.06 }
+          ],
+          bell: 1174.66
+        },
+        {
+          pad: [123.47, 185.0, 246.94, 293.66],
+          melody: [
+            { f: 369.99, t: 0.55, v: 0.078 },
+            { f: 587.33, t: 2.05, v: 0.072 },
+            { f: 554.37, t: 3.55, v: 0.062 },
+            { f: 440.0, t: 5.15, v: 0.056 }
+          ],
+          bell: 739.99
+        },
+        {
+          pad: [196.0, 246.94, 293.66, 369.99],
+          melody: [
+            { f: 493.88, t: 0.5, v: 0.082 },
+            { f: 587.33, t: 1.85, v: 0.072 },
+            { f: 739.99, t: 3.25, v: 0.065 },
+            { f: 440.0, t: 4.9, v: 0.058 }
+          ],
+          bell: 880.0
+        },
+        {
+          pad: [110.0, 164.81, 220.0, 246.94, 329.63],
+          melody: [
+            { f: 329.63, t: 0.4, v: 0.072 },
+            { f: 440.0, t: 1.75, v: 0.076 },
+            { f: 554.37, t: 3.1, v: 0.066 },
+            { f: 493.88, t: 4.55, v: 0.06 },
+            { f: 659.25, t: 5.75, v: 0.05 }
+          ],
+          bell: 1318.51
+        }
+      ];
+
+      function createReverbImpulse(ctx, seconds = 3.2, decay = 2.8) {
+        const length = Math.floor(ctx.sampleRate * seconds);
+        const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const channel = impulse.getChannelData(ch);
+          let last = 0;
+          for (let i = 0; i < length; i++) {
+            // Softly smoothed noise for silky hall reverb without harsh hiss
+            const white = Math.random() * 2 - 1;
+            last = last * 0.62 + white * 0.38;
+            channel[i] = last * Math.pow(1 - i / length, decay);
+          }
+        }
+        return impulse;
+      }
 
       function ensureAudioGraph() {
         if (!AudioCtxClass || prefersReducedMotion) return false;
@@ -1236,7 +1301,24 @@
           masterGain.connect(audioCtx.destination);
           audioCtx._bus = compressor;
 
-          // Build reusable 2.5s white-noise buffer
+          // Lush hall-reverb ambient bus for relaxing countdown music
+          ambientGain = audioCtx.createGain();
+          ambientGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+          const dryGain = audioCtx.createGain();
+          dryGain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+          const wetGain = audioCtx.createGain();
+          wetGain.gain.setValueAtTime(0.58, audioCtx.currentTime);
+
+          const reverb = audioCtx.createConvolver();
+          reverb.buffer = createReverbImpulse(audioCtx, 3.2, 2.75);
+
+          ambientGain.connect(dryGain);
+          dryGain.connect(masterGain);
+          ambientGain.connect(reverb);
+          reverb.connect(wetGain);
+          wetGain.connect(masterGain);
+
+          // Build reusable 2.5s white-noise buffer for fireworks
           const len = Math.floor(audioCtx.sampleRate * 2.5);
           noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
           const data = noiseBuffer.getChannelData(0);
@@ -1245,6 +1327,128 @@
           }
         }
         return true;
+      }
+
+      function playFeltNote(freq, startTime, duration, velocity) {
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        osc1.type = "sine";
+        osc2.type = "triangle";
+        osc1.frequency.setValueAtTime(freq, startTime);
+        osc2.frequency.setValueAtTime(freq * 2, startTime);
+
+        const overtoneGain = audioCtx.createGain();
+        overtoneGain.gain.setValueAtTime(0.11, startTime);
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(1750, startTime);
+        filter.frequency.exponentialRampToValueAtTime(620, startTime + duration);
+
+        const env = audioCtx.createGain();
+        env.gain.setValueAtTime(0.0001, startTime);
+        env.gain.linearRampToValueAtTime(velocity, startTime + 0.028);
+        env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc1.connect(filter);
+        osc2.connect(overtoneGain);
+        overtoneGain.connect(filter);
+        filter.connect(env);
+        env.connect(ambientGain);
+
+        osc1.start(startTime);
+        osc2.start(startTime);
+        osc1.stop(startTime + duration + 0.08);
+        osc2.stop(startTime + duration + 0.08);
+      }
+
+      function playAmbientChord(chord) {
+        if (!ambientPlaying || !audioCtx || audioCtx.state !== "running" || !ambientGain) return;
+        const now = audioCtx.currentTime;
+        const chordDur = 8.4;
+
+        // Warm velvet pad with slow breathing low-pass filter
+        const padFilter = audioCtx.createBiquadFilter();
+        padFilter.type = "lowpass";
+        padFilter.frequency.setValueAtTime(420, now);
+        padFilter.frequency.linearRampToValueAtTime(690, now + 3.2);
+        padFilter.frequency.linearRampToValueAtTime(430, now + chordDur);
+
+        const padEnv = audioCtx.createGain();
+        padEnv.gain.setValueAtTime(0.0001, now);
+        padEnv.gain.linearRampToValueAtTime(0.052, now + 2.6);
+        padEnv.gain.setValueAtTime(0.05, now + 4.8);
+        padEnv.gain.exponentialRampToValueAtTime(0.0001, now + chordDur);
+
+        padFilter.connect(padEnv);
+        padEnv.connect(ambientGain);
+
+        chord.pad.forEach((freq) => {
+          [-4, 4].forEach((cents) => {
+            const osc = audioCtx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now);
+            osc.detune.setValueAtTime(cents, now);
+            osc.connect(padFilter);
+            osc.start(now);
+            osc.stop(now + chordDur + 0.12);
+          });
+        });
+
+        // Soft felt-piano melody notes
+        chord.melody.forEach((n) => {
+          const jitter = rand(-0.08, 0.08);
+          const t = Math.max(now, now + n.t + jitter);
+          const v = n.v * rand(0.88, 1.1);
+          playFeltNote(n.f, t, rand(3.5, 4.9), v);
+        });
+
+        // Delicate occasional star-bell sparkle
+        if (Math.random() < 0.72) {
+          playFeltNote(chord.bell, now + rand(2.2, 5.4), 4.2, 0.022);
+        }
+      }
+
+      function scheduleNextAmbientChord() {
+        if (!ambientPlaying || !isCountdownActive) return;
+        const chord = AMBIENT_CHORDS[ambientChordIdx % AMBIENT_CHORDS.length];
+        ambientChordIdx += 1;
+        playAmbientChord(chord);
+      }
+
+      function startAmbientMusic() {
+        if (
+          ambientPlaying ||
+          !isCountdownActive ||
+          prefersReducedMotion ||
+          !audioCtx ||
+          audioCtx.state !== "running" ||
+          !ambientGain
+        ) {
+          return;
+        }
+        ambientPlaying = true;
+        const now = audioCtx.currentTime;
+        ambientGain.gain.cancelScheduledValues(now);
+        ambientGain.gain.setValueAtTime(Math.max(0.0001, ambientGain.gain.value), now);
+        ambientGain.gain.exponentialRampToValueAtTime(0.62, now + 2.2);
+
+        scheduleNextAmbientChord();
+        ambientTimer = window.setInterval(scheduleNextAmbientChord, 6800);
+      }
+
+      function stopAmbientMusic(fadeSec = 2.6) {
+        if (ambientTimer) {
+          window.clearInterval(ambientTimer);
+          ambientTimer = null;
+        }
+        ambientPlaying = false;
+        if (audioCtx && ambientGain) {
+          const now = audioCtx.currentTime;
+          ambientGain.gain.cancelScheduledValues(now);
+          ambientGain.gain.setValueAtTime(Math.max(0.0001, ambientGain.gain.value), now);
+          ambientGain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        }
       }
 
       function syncSoundUi() {
@@ -1280,10 +1484,14 @@
         }
         if (audioCtx.state === "suspended") {
           Promise.resolve(audioCtx.resume())
-            .then(() => syncSoundUi())
+            .then(() => {
+              syncSoundUi();
+              if (isCountdownActive && soundEnabled) startAmbientMusic();
+            })
             .catch(() => {});
         } else {
           syncSoundUi();
+          if (isCountdownActive && soundEnabled) startAmbientMusic();
         }
       }
 
@@ -3208,6 +3416,7 @@
 
         document.title = "Happy New Year 2027";
         fullscreenBtn.classList.remove("is-highlighted");
+        stopAmbientMusic(animateTransition ? 2.6 : 0.1);
         mainContent.classList.remove("is-gated");
         resizeScene();
         syncSoundUi();
